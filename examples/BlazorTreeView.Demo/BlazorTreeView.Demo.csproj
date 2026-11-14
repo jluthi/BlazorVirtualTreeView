@@ -8,8 +8,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="MudBlazor" Version="8.15.0" />
-    <PackageReference Include="Radzen.Blazor" Version="8.4.2" />
+    <PackageReference Include="MudBlazor" Version="9.13.0" />
+    <PackageReference Include="Radzen.Blazor" Version="13.1.0" />
   </ItemGroup>
 
   <ItemGroup>
