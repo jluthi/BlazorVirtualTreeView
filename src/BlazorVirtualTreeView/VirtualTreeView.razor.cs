@@ -101,6 +101,13 @@ namespace BlazorVirtualTreeView
         public string? RootNodeIcon { get; set; } = "folder_open";
 
         /// <summary>
+        /// Separator used when composing and parsing node paths.
+        /// Default: '/'.
+        /// </summary>
+        [Parameter]
+        public char PathSeparator { get; set; } = '/';
+
+        /// <summary>
         /// If true, a double-click on a node will expand or collapse it.
         /// </summary>
         [Parameter]
@@ -184,6 +191,7 @@ namespace BlazorVirtualTreeView
 
         // Tracks last-known parameter values so runtime toggles trigger a rebuild.
         private bool _lastShowRootNode;
+        private char _lastPathSeparator = '/';
 
         // Layout helpers
         // Layout helpers
@@ -234,14 +242,19 @@ namespace BlazorVirtualTreeView
 
         protected override void OnParametersSet()
         {
+            ValidatePathSeparator(PathSeparator);
+
             // Always sync visual-only properties
             _syntheticRoot.Text = RootNodeText;
+            _syntheticRoot.PathSeparator = PathSeparator;
 
             bool showRootChanged = _lastShowRootNode != ShowRootNode;
+            bool pathSeparatorChanged = _lastPathSeparator != PathSeparator;
 
             if (!_rootsInitialized)
             {
                 InitializeRoots();
+                _lastPathSeparator = PathSeparator;
                 return;
             }
 
@@ -251,6 +264,12 @@ namespace BlazorVirtualTreeView
                 if (ShowRootNode && _syntheticRoot.Children?.Count > 0)
                     _syntheticRoot.IsExpanded = true;
                 RebuildVisibleNodes();
+            }
+
+            if (pathSeparatorChanged)
+            {
+                ApplyPathSeparator(_syntheticRoot, PathSeparator);
+                _lastPathSeparator = PathSeparator;
             }
 
             // If consumer changed SelectedNode via binding, reflect it in internal flags.
@@ -365,10 +384,10 @@ namespace BlazorVirtualTreeView
             if (string.IsNullOrWhiteSpace(path))
                 return false;
 
-            var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var segments = path.Split(PathSeparator, StringSplitOptions.RemoveEmptyEntries);
 
             var root = Roots.FirstOrDefault(r =>
-                SegmentEquals(GetLastPathSegment(r.Path), segments[0]));
+                SegmentEquals(GetLastPathSegment(r.Path, PathSeparator), segments[0]));
 
             if (root == null)
                 return false;
@@ -432,7 +451,7 @@ namespace BlazorVirtualTreeView
 
                     var next = current.Children?
                         .FirstOrDefault(c =>
-                            SegmentEquals(GetLastPathSegment(c.Path), segments[i]));
+                            SegmentEquals(GetLastPathSegment(c.Path, PathSeparator), segments[i]));
 
                     if (next == null)
                         return false;
@@ -796,12 +815,13 @@ namespace BlazorVirtualTreeView
 
             // Levels: internal root is -1; its children become 0.
             node.Level = parent.Level + 1;
+            node.PathSeparator = PathSeparator;
 
             parent.Children.Add(node);
 
         }
 
-        private static void ValidateNodeKey(string key)
+        private void ValidateNodeKey(string key)
         {
             if (string.IsNullOrWhiteSpace(key))
                 throw new InvalidOperationException("VirtualTreeViewNode Key must be non-empty.");
@@ -809,8 +829,8 @@ namespace BlazorVirtualTreeView
             if (!string.Equals(key, key.Trim(), StringComparison.Ordinal))
                 throw new InvalidOperationException($"VirtualTreeViewNode Key '{key}' must not contain leading or trailing whitespace.");
 
-            if (key.Contains('/'))
-                throw new InvalidOperationException($"VirtualTreeViewNode Key '{key}' must not contain '/'. '/' is reserved as the path separator.");
+            if (key.Contains(PathSeparator))
+                throw new InvalidOperationException($"VirtualTreeViewNode Key '{key}' must not contain '{PathSeparator}'. '{PathSeparator}' is reserved as the path separator.");
         }
 
         private void RebuildVisibleNodes()
@@ -1089,15 +1109,32 @@ namespace BlazorVirtualTreeView
             _keyboardNavigationRequested = keyboard;
         }
 
+        private static void ValidatePathSeparator(char separator)
+        {
+            if (char.IsWhiteSpace(separator))
+                throw new InvalidOperationException("PathSeparator must not be whitespace.");
+        }
+
+        private static void ApplyPathSeparator(VirtualTreeViewNode<T> node, char separator)
+        {
+            node.PathSeparator = separator;
+
+            if (node.Children == null)
+                return;
+
+            foreach (var child in node.Children)
+                ApplyPathSeparator(child, separator);
+        }
+
         /// <summary>
-        /// Extracts the last segment from a path string, using the forward slash ('/') as a separator.
+        /// Extracts the last segment from a path string, using the configured separator.
         /// </summary>
-        private static string GetLastPathSegment(string path)
+        private static string GetLastPathSegment(string path, char separator)
         {
             if (string.IsNullOrEmpty(path))
                 return string.Empty;
 
-            var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var parts = path.Split(separator, StringSplitOptions.RemoveEmptyEntries);
             return parts.Length == 0 ? string.Empty : parts[^1];
         }
 

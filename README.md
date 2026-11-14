@@ -68,6 +68,7 @@ to either `Pages/App.razor` for Blazor Server **or** `wwwroot/index.html` for Bl
   - `CollapseAll(..)` - collapse all root nodes and any loaded descendants.
 - Common properties to set:
   - `Size` - Affects tree view content dentisty via node height, icon size, indentation, etc...
+  - `PathSeparator` - character used to build and parse node paths (default: `/`).
   - `DisableSmoothScrolling` - disable smooth scrolling behavior (go instantly to target position).
   - `AutoScrollAlignment` - control how selected nodes are aligned when programmatically scrolled into view.
   - `SelectedNode` - current selection (supports `@bind-SelectedNode`).
@@ -106,10 +107,10 @@ Each `VirtualTreeViewNode<T>` must have a *valid* `Key`. The tree uses `Key` seg
 **`Key` rules (enforced by the component at attach-time):**
 - Must be non-empty (not null/whitespace)
 - Must not contain leading or trailing whitespace
-- Must not contain `/` (reserved as the path separator)
+- Must not contain the configured `PathSeparator` character (default: `/`)
 - Must be unique among siblings, **case-insensitive** (OrdinalIgnoreCase)
 
-The component builds `Path` from the `Parent` chain using `Key` segments (e.g. `parent/child/grandchild`).  
+The component builds `Path` from the `Parent` chain using `Key` segments and `PathSeparator` (e.g. `parent/child/grandchild` with `/`, or `parent|child|grandchild` with `|`).  
 Programmatic navigation (`SelectNodeAsync`) relies on these `Path` segments to find and expand nodes.
 
 

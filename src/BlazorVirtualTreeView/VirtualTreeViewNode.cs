@@ -64,11 +64,16 @@
         public VirtualTreeViewNode<T>? Parent { get; set; }
 
         /// <summary>
+        /// Separator used when building <see cref="Path"/>.
+        /// </summary>
+        internal char PathSeparator { get; set; } = '/';
+
+        /// <summary>
         /// Tree-managed hierarchical path (computed from Parent chain).
         /// </summary>
         public string Path => Parent == null
             ? Key
-            : string.IsNullOrEmpty(Parent.Path) ? Key : $"{Parent.Path}/{Key}";
+            : string.IsNullOrEmpty(Parent.Path) ? Key : $"{Parent.Path}{PathSeparator}{Key}";
 
         /// <summary>
         /// Depth level in the tree (root = 0).
