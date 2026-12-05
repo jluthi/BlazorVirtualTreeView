@@ -121,6 +121,15 @@
 
         <span class="text-muted">Expand on Double Click</span>
 
+        <RadzenCheckBox @bind-Value="_enableDragAndDrop"
+                        TValue="bool"
+                        Change="OnEnableDragAndDropChanged"
+                        Style="margin-left:12px;"
+                        title="Enable drag-and-drop node reparenting."
+                        aria-label="Enable Drag And Drop" />
+
+        <span class="text-muted">Enable Drag & Drop</span>
+
         <RadzenCheckBox @bind-Value="_disableSmoothScroll"
                         TValue="bool"
                         Change="OnDisableSmoothScrollChanged"
@@ -188,8 +197,10 @@
                  DisableSmoothScrolling="@_disableSmoothScroll"
                  AutoScrollAlignment="@_scrollAlignment"
                  ExpandNodeOnDoubleClick="@_expandOnDoubleClick"
+                 EnableDragAndDrop="@_enableDragAndDrop"
                  SelectedNodeChanged="OnSelectedNodeChanged"
-                 OnNodeContextMenu="OnNodeContextMenu">
+                 OnNodeContextMenu="OnNodeContextMenu"
+                 OnNodeMoved="OnNodeMovedAsync">
 
     @* Optional: Provide a custom per-node template to tailor the node look and feel to your needs. Uncomment the code below for an example. 
        - Context: `node` is a `VirtualTreeViewNode<T>` (here `T = string` is defined above, but normally you would use whatever custom object model you wish to bind to).
@@ -272,6 +283,7 @@
     private bool _syncSelectionToUrl = false;
     private bool _showRootNode = false;
     private bool _expandOnDoubleClick = false;
+    private bool _enableDragAndDrop = false;
     private bool _disableSmoothScroll = false;
 
     // Scroll alignment used by the VirtualTreeView
@@ -546,6 +558,27 @@
     }
 
     /// <summary>
+    /// Demo callback invoked after a drag-and-drop move.
+    /// Replace the body with a call to your repository/API to persist parent-child changes.
+    /// </summary>
+    private Task OnNodeMovedAsync((
+        VirtualTreeViewNode<string> Node,
+        VirtualTreeViewNode<string>? OldParent,
+        VirtualTreeViewNode<string>? NewParent) args)
+    {
+        var oldParent = args.OldParent?.Path ?? "(root)";
+        var newParent = args.NewParent?.Path ?? "(root)";
+
+        NotificationService.Notify(
+            NotificationSeverity.Info,
+            "Node Moved (demo)",
+            $"{args.Node.Path} moved from {oldParent} to {newParent}. Persist this in your DB here.",
+            5000);
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
     /// Copies a link containing the node path to the clipboard and shows a notification.
     /// </summary>
     private async Task CopyPath(VirtualTreeViewNode<string> node)
@@ -654,6 +687,12 @@
         await SaveSettingAsync("bvtv_expandOnDoubleClick", value.ToString());
     }
 
+    private async Task OnEnableDragAndDropChanged(bool value)
+    {
+        _enableDragAndDrop = value;
+        await SaveSettingAsync("bvtv_enableDragAndDrop", value.ToString());
+    }
+
     private async Task OnDisableSmoothScrollChanged(bool value)
     {
         _disableSmoothScroll = value;
@@ -706,6 +745,10 @@
             if (bool.TryParse(v3, out var b3))
                 _disableSmoothScroll = b3;
 
+            var vDnd = await JSRuntime.InvokeAsync<string?>("localStorage.getItem", "bvtv_enableDragAndDrop");
+            if (bool.TryParse(vDnd, out var bDnd))
+                _enableDragAndDrop = bDnd;
+
             var v4 = await JSRuntime.InvokeAsync<string?>("localStorage.getItem", "bvtv_syncSelectionToUrl");
             if (bool.TryParse(v4, out var b4))
                 _syncSelectionToUrl = b4;
@@ -741,6 +784,7 @@
                 "bvtv_showRootNode",
                 "bvtv_expandOnDoubleClick",
                 "bvtv_disableSmoothScroll",
+                "bvtv_enableDragAndDrop",
                 "bvtv_syncSelectionToUrl",
                 "bvtv_scrollAlignment",
                 "bvtv_loadDelayMs"

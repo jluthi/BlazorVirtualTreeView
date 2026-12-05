@@ -61,6 +61,13 @@ namespace BlazorVirtualTreeView
         [Parameter]
         public EventCallback<(MouseEventArgs MouseArgs, VirtualTreeViewNode<T> Node)> OnNodeContextMenu { get; set; }
 
+        /// <summary>
+        /// Event invoked after a drag-and-drop move completes.
+        /// OldParent/NewParent are null when the node is moved from/to the tree root.
+        /// </summary>
+        [Parameter]
+        public EventCallback<(VirtualTreeViewNode<T> Node, VirtualTreeViewNode<T>? OldParent, VirtualTreeViewNode<T>? NewParent)> OnNodeMoved { get; set; }
+
         // =====================================================
         // Tree structure & behavior
         // =====================================================
@@ -112,6 +119,13 @@ namespace BlazorVirtualTreeView
         /// </summary>
         [Parameter]
         public bool ExpandNodeOnDoubleClick { get; set; } = false;
+
+        /// <summary>
+        /// Enables drag-and-drop node reparenting in the tree.
+        /// Default is false.
+        /// </summary>
+        [Parameter]
+        public bool EnableDragAndDrop { get; set; } = false;
 
         // =====================================================
         // Layout, sizing & scrolling
@@ -184,6 +198,9 @@ namespace BlazorVirtualTreeView
         private bool _keyboardNavigationRequested;
         private bool _isToggleInProgress;
         private bool _suppressAutoScroll;
+
+        private VirtualTreeViewNode<T>? _draggedNode;
+        private VirtualTreeViewNode<T>? _dragTargetNode;
 
         private List<VirtualTreeViewNode<T>> _visibleNodes = new();
 
@@ -697,6 +714,86 @@ namespace BlazorVirtualTreeView
                 await OnNodeContextMenu.InvokeAsync((e, node));
         }
 
+        private void OnDragStart(DragEventArgs e, VirtualTreeViewNode<T> node)
+        {
+            if (!IsNodeDraggable(node))
+                return;
+
+            _draggedNode = node;
+            _dragTargetNode = null;
+
+            if (e.DataTransfer != null)
+            {
+                e.DataTransfer.EffectAllowed = "move";
+                e.DataTransfer.DropEffect = "move";
+            }
+        }
+
+        private void OnDragEnter(DragEventArgs e, VirtualTreeViewNode<T> node)
+        {
+            if (!CanDropOn(node))
+                return;
+
+            _dragTargetNode = node;
+
+            if (e.DataTransfer != null)
+                e.DataTransfer.DropEffect = "move";
+        }
+
+        private async Task OnDragOver(DragEventArgs e, VirtualTreeViewNode<T> node)
+        {
+            if (_draggedNode != null)
+                await JS.InvokeVoidAsync("lazyTreeAutoScrollOnDrag", _containerRef, e.ClientY);
+
+            if (!CanDropOn(node))
+                return;
+
+            _dragTargetNode = node;
+
+            if (e.DataTransfer != null)
+                e.DataTransfer.DropEffect = "move";
+        }
+
+        private void OnDragEnd(DragEventArgs _)
+        {
+            _dragTargetNode = null;
+        }
+
+        private async Task OnDropAsync(DragEventArgs e, VirtualTreeViewNode<T> targetNode)
+        {
+            var draggedNode = _draggedNode;
+            _draggedNode = null;
+            _dragTargetNode = null;
+
+            if (draggedNode == null)
+                return;
+
+            if (!CanDropOn(targetNode, draggedNode))
+                return;
+
+            var oldParent = draggedNode.Parent;
+
+            if (!MoveNodeAsChild(draggedNode, targetNode))
+                return;
+
+            if (e.DataTransfer != null)
+                e.DataTransfer.DropEffect = "move";
+
+            if (OnNodeMoved.HasDelegate)
+            {
+                await OnNodeMoved.InvokeAsync((
+                    draggedNode,
+                    NormalizeParentForCallback(oldParent),
+                    NormalizeParentForCallback(targetNode)));
+            }
+
+            await OnSelect(draggedNode);
+            QueueScrollToNode(draggedNode);
+
+            RebuildVisibleNodes();
+            await InvokeAsync(StateHasChanged);
+        }
+
         /// <summary>
         /// An internal handler for when a node is selected. Raises the external event for consumers.
         /// </summary>
@@ -810,16 +907,91 @@ namespace BlazorVirtualTreeView
                     $"Duplicate node Key '{node.Key}' under parent '{parent.Path}'. Keys must be unique among siblings (case-insensitive).");
             }
 
-            // Always set Parent so selection, traversal, and assertions are correct.
-            node.Parent = parent;
+            UpdateSubtreeMetadata(node, parent);
+            parent.Children.Add(node);
+        }
 
-            // Levels: internal root is -1; its children become 0.
+        private bool IsNodeDraggable(VirtualTreeViewNode<T> node)
+            => EnableDragAndDrop && !ReferenceEquals(node, _syntheticRoot);
+
+        private bool IsDropTarget(VirtualTreeViewNode<T> node)
+            => EnableDragAndDrop && ReferenceEquals(_dragTargetNode, node);
+
+        private bool CanDropOn(VirtualTreeViewNode<T> targetNode)
+            => _draggedNode != null && CanDropOn(targetNode, _draggedNode);
+
+        private bool CanDropOn(VirtualTreeViewNode<T> targetNode, VirtualTreeViewNode<T> draggedNode)
+        {
+            if (!EnableDragAndDrop)
+                return false;
+
+            if (targetNode.IsLeafNode)
+                return false;
+
+            if (ReferenceEquals(draggedNode, _syntheticRoot))
+                return false;
+
+            if (ReferenceEquals(draggedNode, targetNode))
+                return false;
+
+            if (ReferenceEquals(draggedNode.Parent, targetNode))
+                return false;
+
+            if (IsDescendantOf(targetNode, draggedNode))
+                return false;
+
+            if (targetNode.Children == null)
+                return true;
+
+            return !targetNode.Children.Any(c => !ReferenceEquals(c, draggedNode) && SegmentEquals(c.Key, draggedNode.Key));
+        }
+
+        private bool MoveNodeAsChild(VirtualTreeViewNode<T> draggedNode, VirtualTreeViewNode<T> targetNode)
+        {
+            if (draggedNode.Parent?.Children == null)
+                return false;
+
+            if (!draggedNode.Parent.Children.Remove(draggedNode))
+                return false;
+
+            targetNode.ChildrenLoaded = true;
+            targetNode.Children ??= new List<VirtualTreeViewNode<T>>();
+            targetNode.Children.Add(draggedNode);
+            targetNode.IsExpanded = true;
+
+            UpdateSubtreeMetadata(draggedNode, targetNode);
+            return true;
+        }
+
+        private void UpdateSubtreeMetadata(VirtualTreeViewNode<T> node, VirtualTreeViewNode<T> parent)
+        {
+            node.Parent = parent;
             node.Level = parent.Level + 1;
             node.PathSeparator = PathSeparator;
 
-            parent.Children.Add(node);
+            if (node.Children == null)
+                return;
 
+            foreach (var child in node.Children)
+                UpdateSubtreeMetadata(child, node);
         }
+
+        private static bool IsDescendantOf(VirtualTreeViewNode<T> candidateDescendant, VirtualTreeViewNode<T> node)
+        {
+            var current = candidateDescendant.Parent;
+            while (current != null)
+            {
+                if (ReferenceEquals(current, node))
+                    return true;
+
+                current = current.Parent;
+            }
+
+            return false;
+        }
+
+        private VirtualTreeViewNode<T>? NormalizeParentForCallback(VirtualTreeViewNode<T>? parent)
+            => ReferenceEquals(parent, _syntheticRoot) ? null : parent;
 
         private void ValidateNodeKey(string key)
         {

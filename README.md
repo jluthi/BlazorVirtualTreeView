@@ -18,6 +18,7 @@ If viewing from NuGet, GitHub Respository can be found [here](https://github.com
 - <u>Lazy Loading</u>: Children are requested on expansion using a `LoadChildren` callback method.
 - <u>Programmatic Navigation</u>: Expands ancestors, selects, and focuses a given node via `SelectNodeAsync`.
 - <u>Keyboard Navigation</u>: Full keyboard support for navigating, expanding/collapsing, and selecting nodes.
+- <u>Drag & Drop Reparenting</u>: Users can move nodes by dragging one node onto another to re-parent it in the hierarchy (`EnableDragAndDrop`).
 - <u>Context Menu Support</u>: Integrate with custom or third-party right-click context menus via `OnNodeContextMenu`.
 - <u>Performance & Style Customizations</u>: A variety of exposed parameters to fine-tune look and feel.
 
@@ -71,11 +72,13 @@ to either `Pages/App.razor` for Blazor Server **or** `wwwroot/index.html` for Bl
   - `PathSeparator` - character used to build and parse node paths (default: `/`).
   - `DisableSmoothScrolling` - disable smooth scrolling behavior (go instantly to target position).
   - `AutoScrollAlignment` - control how selected nodes are aligned when programmatically scrolled into view.
+  - `EnableDragAndDrop` - enables drag-and-drop node reparenting (default: `false`).
   - `SelectedNode` - current selection (supports `@bind-SelectedNode`).
   - `SelectedNodeExpression` - supports `EditForm` / validation scenarios when using `@bind-SelectedNode`.
 - Common events to listen for:
   - `SelectedNodeChanged` - notified when selection changes.
   - `OnNodeContextMenu` - invoked for right-click/context menu actions.
+  - `OnNodeMoved` - invoked after a successful drag/drop move so apps can persist hierarchy changes (e.g., database update).
 
 
 Example: 
@@ -92,8 +95,10 @@ Example:
                  DisableSmoothScrolling="@_disableSmoothScroll"
                  AutoScrollAlignment="@_scrollAlignment"
                  ExpandNodeOnDoubleClick="@_expandOnDoubleClick"
+                 EnableDragAndDrop="@_enableDragAndDrop"
                  SelectedNodeChanged="OnSelectedNodeChanged"
-                 OnNodeContextMenu="OnNodeContextMenu"/>
+                 OnNodeContextMenu="OnNodeContextMenu"
+                 OnNodeMoved="OnNodeMovedAsync"/>
 
 ```
 

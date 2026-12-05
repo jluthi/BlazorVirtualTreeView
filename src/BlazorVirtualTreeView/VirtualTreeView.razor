@@ -201,6 +201,26 @@
     };
 
     /**
+     * Auto-scrolls downward while dragging when the pointer is near the bottom edge.
+     */
+    window.lazyTreeAutoScrollOnDrag = (container, clientY) => {
+        if (!container || typeof clientY !== "number")
+            return;
+
+        const rect = container.getBoundingClientRect();
+        const edgeThreshold = 48;
+        const maxStep = 20;
+
+        if (clientY < rect.bottom - edgeThreshold)
+            return;
+
+        const intensity = (clientY - (rect.bottom - edgeThreshold)) / edgeThreshold;
+        const clampedStep = Math.max(4, Math.min(maxStep, Math.ceil(intensity * maxStep)));
+
+        container.scrollTop += clampedStep;
+    };
+
+    /**
      * Instantly scrolls the tree container to the top.
      */
     window.lazyTreeScrollToTop = (container) => {
@@ -259,8 +279,18 @@
                 - Right-click raises a context menu event
             *@
             <div id="@node.DomId"
-                 class="virt-tree-row"
+                 class="virt-tree-row @(IsDropTarget(node) ? "drop-target" : string.Empty)"
                  style="max-height:@(RowHeight)px;"
+                 draggable="@(IsNodeDraggable(node) ? "true" : "false")"
+                 @ondragstart="@((DragEventArgs e) => OnDragStart(e, node))"
+                 @ondragend="@OnDragEnd"
+                 @ondragenter="@((DragEventArgs e) => OnDragEnter(e, node))"
+                 @ondragover="@((DragEventArgs e) => OnDragOver(e, node))"
+                 @ondragover:preventDefault="EnableDragAndDrop"
+                 @ondragover:stopPropagation="true"
+                 @ondrop="@((DragEventArgs e) => OnDropAsync(e, node))"
+                 @ondrop:preventDefault="EnableDragAndDrop"
+                 @ondrop:stopPropagation="true"
                  @oncontextmenu="@((MouseEventArgs e) => OnContextMenuAsync(e, node))"
                  @oncontextmenu:preventDefault="true"
                  @oncontextmenu:stopPropagation="true">

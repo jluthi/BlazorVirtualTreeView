@@ -103,6 +103,13 @@
     border-radius: 6px;
 }
 
+/* Active drop target state */
+.virt-tree-row.drop-target .virt-tree-content {
+    background-color: rgba(25, 118, 210, 0.12);
+    outline: 1px dashed rgba(25, 118, 210, 0.55);
+    border-radius: 6px;
+}
+
 
 /* Leading icon container (node icon) */
 .virt-tree-icon {
